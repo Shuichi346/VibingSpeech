@@ -10,6 +10,7 @@
 ### Changed
 
 - Updated the native transcribe.cpp runtime from 0.4.2 to 0.6.0 for Granite, Qwen3-ASR and Nemotron, and included the miniz license notice.
+- Updated the app version to 2.5.0 and kept build number 2.
 
 ## 2026-11-25
 

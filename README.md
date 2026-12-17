@@ -45,17 +45,17 @@ Speech recognition and optional text editing run on your Mac. On first launch, V
 - Xcode with Swift 6.2 or later. Development was verified with Xcode 27.3 and Swift 6.4.4.
 - Microphone permission for recording and Accessibility permission for global hotkeys and cross-app paste.
 - Internet access for initial dependency and model downloads, plus disk space for the selected models.
-- `llama` for Cohere or optional Text Processing. Cohere requires [llama.cpp 1.2.0](https://github.com/ggml-org/llama.cpp/releases/tag/v1.2.0) or later. Update older Homebrew installations with `brew upgrade llama.cpp`. If it is missing, the app runs `curl -LsSf https://llama.app/install.sh | sh`. An existing installation is used without replacement.
+- `llama` for Cohere or optional Text Processing. Cohere requires [llama.cpp 1.2.0](https://github.com/ggml-org/llama.cpp/releases/tag/v1.2.0) or later. Update older Homebrew installations with `brew upgrade llama.cpp`. If `llama` is missing, the app runs `curl -LsSf https://llama.app/install.sh | sh`. An existing installation is used without replacement.
 
 ## Build and run
 
-Clone or download this repository, then run from its root:
+Clone or download this repository. Run the following command from its root.
 
 ```sh
 ./script/build_and_run.sh --verify
 ```
 
-The script stops any running VibingSpeech process, builds the Debug app through `VibingSpeech.xcodeproj` with ad-hoc signing, verifies the app and native framework signatures, launches it, and checks that it stays running for five seconds. Build products are stored in `DerivedData/`. The Xcode project is the primary build entry point; the local Swift package supplies the native ASR wrapper.
+The script stops any running VibingSpeech process, builds the Debug app through `VibingSpeech.xcodeproj` with ad-hoc signing, verifies the app and native framework signatures, launches it, and checks that it stays running for five seconds. Build products are stored in `DerivedData/`. The Xcode project is the primary build entry point. The local Swift package supplies the native ASR wrapper.
 
 Debug and Release keep Hardened Runtime enabled. Ad-hoc signatures have no Team ID, so the app includes the Disable Library Validation entitlement to load its bundled `CTranscribe.framework`.
 
@@ -151,7 +151,7 @@ Audio transcription and text editing run on your Mac. Model downloads and the op
 - **History** — Choose Forever (default), One Week, One Day, or Never in **History → Save History**. Shortening retention removes expired entries. **Choosing Never also deletes existing history.**
 - **Storage** — History and Hotwords are stored in `~/Library/Application Support/VibingSpeech/`.
 
-GGUF files use the shared `~/.cache/huggingface/hub` snapshots/blobs cache with SHA-256 verification. These public models need no token entry in the app. Existing credentials from `HF_TOKEN` or the Hugging Face token file are honored; `HF_TOKEN_PATH` and `HF_HOME` can locate that token file.
+GGUF files use the shared `~/.cache/huggingface/hub` snapshots/blobs cache with SHA-256 verification. These public models need no token entry in the app. Existing credentials from `HF_TOKEN` or the Hugging Face token file are honored. `HF_TOKEN_PATH` and `HF_HOME` can locate that token file.
 
 Cohere and Text Processing each start a separate llama server on `127.0.0.1` with distinct private API keys and ports. They try ports **49271, 49283, 49307, 49319, 49331, and 49349**, avoiding llama defaults and leaving other applications' servers untouched.
 
@@ -196,14 +196,6 @@ xcodebuild -project VibingSpeech.xcodeproj \
   test
 ```
 
-Run the native streaming package tests separately.
-
-```sh
-swift test --package-path Packages/TranscribeRuntime --disable-keychain
-```
-
-The package tests cover model-free lifecycle checks and real-model streaming integration. The real-model checks are opt-in: set `VIBINGSPEECH_TEST_NEMOTRON_GGUF` to the compatible Q8_0 file and `VIBINGSPEECH_TEST_NEMOTRON_PCM` to mono 16 kHz little-endian float32 PCM. Without those fixtures, only the model-free checks run.
-
 The temporary build location avoids the macOS Documents access prompt encountered when XCTest loads the embedded native framework from a repository under Documents. The shared test action passes `--ui-testing` to keep startup independent of model downloads and microphone hardware.
 
 App tests cover settings persistence, Cohere style and language selection, splitting long recordings, prompt construction, ordered live audio delivery, history retention and recovery, verified GGUF caching, and local server authentication and shutdown.
@@ -212,9 +204,17 @@ App tests cover settings persistence, Cohere style and language selection, split
 - The microphone test runs only when `VIBINGSPEECH_TEST_MICROPHONE_UID` identifies an input device.
 - UI automation requires a trusted macOS development-signing identity. The command above runs only the unit-test target.
 
+Run the native streaming package tests separately.
+
+```sh
+swift test --package-path Packages/TranscribeRuntime --disable-keychain
+```
+
+The package tests cover model-free lifecycle checks and real-model streaming integration. The real-model checks are optional. Set `VIBINGSPEECH_TEST_NEMOTRON_GGUF` to the compatible Q8_0 file and `VIBINGSPEECH_TEST_NEMOTRON_PCM` to mono 16 kHz little-endian float32 PCM. Without those fixtures, only the model-free checks run.
+
 ## Release archive and signing
 
-Create a release bundle with:
+Run the archive script from the repository root.
 
 ```sh
 ./script/archive.sh
@@ -222,7 +222,7 @@ Create a release bundle with:
 
 The script replaces its previous outputs at `build/VibingSpeech.xcarchive` and `build/VibingSpeech.app`. It builds for arm64, signs nested code before the app using **ad-hoc signing** (`--sign -`), enables Hardened Runtime, and preserves the Audio Input and Disable Library Validation entitlements. It verifies the signature, runtime flag, both required entitlements, and embedded Version/Build against Xcode settings.
 
-Change the app version through `MARKETING_VERSION` and `CURRENT_PROJECT_VERSION` in `VibingSpeech.xcodeproj`. Keep the corresponding `Info.plist` placeholders intact. This workflow creates an ad-hoc signed local bundle, not a notarized Developer ID distribution.
+Change the app version through `MARKETING_VERSION` and `CURRENT_PROJECT_VERSION` in `VibingSpeech.xcodeproj`. Keep the corresponding `Info.plist` placeholders intact. This workflow creates an ad-hoc signed local bundle. It does not perform Developer ID signing or notarization.
 
 ## Troubleshooting
 
@@ -231,7 +231,7 @@ Change the app version through `MARKETING_VERSION` and `CURRENT_PROJECT_VERSION`
 | Hotkey or paste does not work | Enable Accessibility access, then use **Retry Hotkey Setup** in Home. |
 | Selected microphone is unavailable | Reconnect it or select another input, then start a new recording. Device selection is applied at recording start. |
 | Cohere cannot load | Check that `llama --version` reports 1.2.0 or later. The first download includes both the decoder and audio encoder. |
-| Text Processing cannot start | Check the status message and that `llama` is installed and supports Qwen3 Instruct 2507. An outdated installation reports a startup error rather than being replaced automatically. |
+| Text Processing cannot start | Check the status message and that `llama` is installed and supports Qwen3 Instruct 2507. If the installed version is too old, update it manually. |
 | All inference ports are occupied | Free one of the listed ports or close another VibingSpeech instance, then retry. |
 | Models unload while the app is idle | Adjust **Other → Model Auto-Unload**, or set it to Off. |
 | A very brief recording produces no text | Recordings shorter than 800 samples at 16 kHz (50 ms) are discarded. |
@@ -254,4 +254,4 @@ The app uses SwiftUI, AppKit, Core Audio, AVFoundation, Carbon, and ServiceManag
 
 ## License
 
-VibingSpeech is [MIT licensed](LICENSE). Libraries and model weights have their own licenses; review them separately. Bundled transcribe.cpp notices are in [TranscribeThirdPartyNotices.txt](VibingSpeech/Resources/TranscribeThirdPartyNotices.txt).
+VibingSpeech is [MIT licensed](LICENSE). Libraries and model weights have their own licenses. Review them separately. Bundled transcribe.cpp notices are in [TranscribeThirdPartyNotices.txt](VibingSpeech/Resources/TranscribeThirdPartyNotices.txt).

@@ -114,7 +114,7 @@ CLEAN は Text Processing がオフでも使えます。録音によっては CL
 - **Bullet Points** は話した順に要点をまとめ、列挙した項目を分けます。
 - **Custom** は入力した指示をそのまま使います。
 
-組み込みの2つのプリセットには **Language** の指定が出力言語にも適用されます。Auto では検出言語に従い、検出できなければ原文の言語を使います。整形に失敗した場合は元の文字起こしを貼り付け、エラーを表示します。
+Fix Typos と Bullet Points では、**Language** で出力言語も指定できます。Auto では検出言語に従い、検出できなければ原文の言語を使います。整形に失敗した場合は元の文字起こしを貼り付け、エラーを表示します。
 
 **History** では、整形後のテキストと元の文字起こしを検索し、個別にコピーできます。メインウィンドウを閉じた後は、メニューバーの **Show Window** で再表示できます。
 
@@ -133,7 +133,7 @@ CLEAN は Text Processing がオフでも使えます。録音によっては CL
 | ライブ表示 | [Nemotron 3.5 ASR Streaming 0.6B](https://huggingface.co/handy-computer/nemotron-3.5-asr-streaming-0.6b-gguf) | GGUF Q8_0 | transcribe.cpp | 750 MB |
 | 任意の Text Processing | [Qwen3 4B Instruct 2507](https://huggingface.co/unsloth/Qwen3-4B-Instruct-2507-GGUF) | GGUF Q4_K_M | llama.cpp・非推論モード | 2.5 GB |
 
-Cohere の容量は本体と音声エンコーダー（`mmproj`）の合計です。同じリビジョンの Q8_0 を組み合わせます。この2モデルでは llama.cpp 1.2.0 が一度に処理できる音声は最長35秒です。長い録音は30〜35秒の間で音量が小さい箇所を探して区切り、全区間の結果を順に連結します。区切りをまたぐ単語は誤認識されることがあります。Granite と Qwen3-ASR は従来どおり録音全体を一度に処理します。
+Cohere の容量は本体と音声エンコーダー（`mmproj`）の合計です。同じリビジョンの Q8_0 を組み合わせます。llama.cpp 1.2.0 でこの2モデルが一度に処理できる音声は最長35秒です。長い録音は30〜35秒の間で音量が小さい箇所を探して区切り、全区間の結果を順に連結します。区切りをまたぐ単語は誤認識されることがあります。Granite と Qwen3-ASR は従来どおり録音全体を一度に処理します。
 
 <details>
 <summary>GGUF ファイル名と実行エンジンの詳細</summary>
@@ -212,14 +212,6 @@ xcodebuild -project VibingSpeech.xcodeproj \
   test
 ```
 
-ネイティブのストリーミングパッケージには独立したテストもあります。
-
-```sh
-swift test --package-path Packages/TranscribeRuntime --disable-keychain
-```
-
-パッケージのテストには、モデル不要のライフサイクル確認と実モデルを使うストリーミング統合テストがあります。実モデルのテストは任意実行です。`VIBINGSPEECH_TEST_NEMOTRON_GGUF` に対応する Q8_0 ファイルを、`VIBINGSPEECH_TEST_NEMOTRON_PCM` にモノラル 16 kHz・リトルエンディアン float32 の PCM ファイルを指定します。未指定なら、モデル不要のテストだけを実行します。
-
 一時フォルダーを使うのは、Documents 内のリポジトリから XCTest がネイティブ framework を読み込む際に発生した、macOS のファイルアクセス確認を避けるためです。共有スキームのテスト起動引数には `--ui-testing` を指定し、モデルのダウンロードやマイク機器に依存しない構成にしています。
 
 アプリのテストでは設定の保存、Cohere のスタイルと言語指定、長い録音の分割、プロンプト生成、ライブ音声の順序、履歴の保存期間と復旧、GGUF キャッシュ検証、ローカルサーバーの認証と停止などを確認します。
@@ -227,6 +219,14 @@ swift test --package-path Packages/TranscribeRuntime --disable-keychain
 - ローカルサーバーを模擬するテストには `/usr/bin/python3` が必要です。
 - マイクの実機テストは `VIBINGSPEECH_TEST_MICROPHONE_UID` で入力デバイスを指定した場合に実行します。
 - UI 自動テストには信頼済みの macOS 開発署名が必要です。上のコマンドは単体テストだけを実行します。
+
+ネイティブのストリーミングパッケージには独立したテストもあります。
+
+```sh
+swift test --package-path Packages/TranscribeRuntime --disable-keychain
+```
+
+パッケージのテストには、モデル不要のライフサイクル確認と実モデルを使うストリーミング統合テストがあります。実モデルのテストは任意実行です。`VIBINGSPEECH_TEST_NEMOTRON_GGUF` に対応する Q8_0 ファイルを、`VIBINGSPEECH_TEST_NEMOTRON_PCM` にモノラル 16 kHz・リトルエンディアン float32 の PCM ファイルを指定します。未指定なら、モデル不要のテストだけを実行します。
 
 <a id="release-archive-and-signing"></a>
 
