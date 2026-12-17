@@ -11,6 +11,7 @@ final class SettingsStore: ObservableObject {
     @Published var languageMode: LanguageMode { didSet { save() } }
     @Published var appearanceMode: AppearanceMode { didSet { save() } }
     @Published var asrModelVariant: ASRModelVariant { didSet { save() } }
+    @Published var cohereTranscriptStyle: CohereTranscriptStyle { didSet { save() } }
     @Published var microphoneID: String { didSet { save() } }
     @Published var selectedSidebar: SidebarSelection { didSet { save() } }
     @Published var historyRetention: HistoryRetention { didSet { save() } }
@@ -31,6 +32,7 @@ final class SettingsStore: ObservableObject {
         languageMode = defaults.codableEnum("languageMode") ?? .auto
         appearanceMode = defaults.codableEnum("appearanceMode") ?? .system
         asrModelVariant = defaults.codableEnum("asrModelVariant") ?? .defaultVariant
+        cohereTranscriptStyle = defaults.codableEnum("cohereTranscriptStyle") ?? .default
         microphoneID = defaults.string(forKey: "microphoneID") ?? MicrophoneDevice.systemDefault.id
         selectedSidebar = defaults.codableEnum("selectedSidebar") ?? .home
         historyRetention = defaults.codableEnum("historyRetention") ?? .forever
@@ -50,6 +52,7 @@ final class SettingsStore: ObservableObject {
         defaults.set(languageMode.rawValue, forKey: "languageMode")
         defaults.set(appearanceMode.rawValue, forKey: "appearanceMode")
         defaults.set(asrModelVariant.rawValue, forKey: "asrModelVariant")
+        defaults.set(cohereTranscriptStyle.rawValue, forKey: "cohereTranscriptStyle")
         defaults.set(microphoneID, forKey: "microphoneID")
         defaults.set(selectedSidebar.rawValue, forKey: "selectedSidebar")
         defaults.set(historyRetention.rawValue, forKey: "historyRetention")

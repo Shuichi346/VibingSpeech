@@ -493,6 +493,14 @@ private struct SettingsCard: View {
                         Task { await coordinator.loadASRModel() }
                     }
                 }
+                if settings.asrModelVariant.isCohere {
+                    Text("Requires llama.cpp 1.2.0 or later. Download includes the audio encoder.")
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                        .padding(.horizontal, 12)
+                        .padding(.bottom, 10)
+                }
                 if coordinator.asrModelIsLoading || !coordinator.asrModelLoaded {
                     HStack(spacing: 7) {
                         if coordinator.asrModelIsLoading {
@@ -605,7 +613,7 @@ private struct HotwordsView: View {
                 VStack(alignment: .leading, spacing: 4) {
                     Text("Hotword Enhancement")
                         .font(.headline)
-                    Text("Vocabulary hints apply to final Qwen3-ASR transcription. Granite CTC does not support hotword hints.")
+                    Text("Vocabulary hints apply to final Qwen3-ASR transcription. Granite CTC and Cohere Transcribe do not use these hints.")
                         .font(.caption)
                         .foregroundStyle(.secondary)
                 }
@@ -915,6 +923,20 @@ private struct OtherView: View {
                             }
                         }
                         .pickerStyle(.menu)
+                    }
+
+                    Divider()
+
+                    SettingsRow("Cohere Transcript Style") {
+                        Picker("Cohere Transcript Style", selection: $settings.cohereTranscriptStyle) {
+                            ForEach(CohereTranscriptStyle.allCases, id: \.self) { style in
+                                Text(style.displayName).tag(style)
+                            }
+                        }
+                        .labelsHidden()
+                        .pickerStyle(.menu)
+                    } footer: {
+                        Text("DEFAULT currently uses VERBATIM. CLEAN asks Cohere to reduce fillers and repetitions.")
                     }
 
                     Divider()

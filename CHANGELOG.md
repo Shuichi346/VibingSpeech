@@ -1,5 +1,16 @@
 # Changelog
 
+## 2026-12-17
+
+### Added
+
+- Added Cohere Transcribe 2.0 and Nano as final ASR choices alongside Granite and Qwen3-ASR. Both use matching ggml-org Q8_0 decoders and audio encoders with local llama.cpp inference.
+- Added an always-visible Cohere Transcript Style menu in Other for both Cohere models, with DEFAULT, VERBATIM and CLEAN as separate choices.
+
+### Changed
+
+- Updated the native transcribe.cpp runtime from 0.4.2 to 0.6.0 for Granite, Qwen3-ASR and Nemotron, and included the miniz license notice.
+
 ## 2026-11-25
 
 ### Fixed

@@ -190,8 +190,10 @@ final class AppCoordinator: ObservableObject {
 
     func loadASRModel() async {
         guard phase == .idle || phase == .starting else { return }
+        let startupID = recordingOperationID
         await recordingCancellationTask?.value
         await cancelModelUnloadAndWait()
+        if let startupID, !isCurrentRecordingOperation(startupID) { return }
         let variant = settings.asrModelVariant
         let generation = UUID()
         asrLoadGeneration = generation
@@ -250,7 +252,7 @@ final class AppCoordinator: ObservableObject {
             await cancelModelUnloadAndWait()
         }
         guard asrModelLoaded else {
-            lastError = asrStatusMessage
+            if lastError == nil { lastError = asrStatusMessage }
             return
         }
 
@@ -390,6 +392,7 @@ final class AppCoordinator: ObservableObject {
             let asrResult = try await asrService.transcribe(
                 samples: samples,
                 languageMode: settings.languageMode,
+                cohereStyle: settings.cohereTranscriptStyle,
                 context: context
             )
             guard isCurrentRecordingOperation(operationID) else { return }
@@ -398,6 +401,11 @@ final class AppCoordinator: ObservableObject {
         } catch {
             guard isCurrentRecordingOperation(operationID) else { return }
             lastError = error.localizedDescription
+            if settings.asrModelVariant.isCohere, !(error is ASRServiceError) {
+                asrModelLoaded = false
+                asrStatusMessage = "Cohere will reload on the next recording"
+                await asrService.unload()
+            }
         }
     }
 
@@ -454,6 +462,13 @@ final class AppCoordinator: ObservableObject {
     func cancelRecording() async {
         guard phase != .idle || recordingStartupInProgress || recordingOperationID != nil else { return }
         let wasTranscribing = phase == .transcribing
+        let stopCohere = settings.asrModelVariant.isCohere
+        if stopCohere {
+            asrLoadGeneration = UUID()
+            asrModelLoaded = false
+            asrModelIsLoading = false
+            asrStatusMessage = "Cohere will reload on the next recording"
+        }
         recordingOperationID = nil
         liveTranscriptionActive = false
         phase = .idle
@@ -470,8 +485,10 @@ final class AppCoordinator: ObservableObject {
         let cleanup = Task { [microphoneRecorder, asrService, textProcessing] in
             await microphoneRecorder.cancel()
             await asrService.cancelLiveTranscription()
-            if wasTranscribing {
+            if stopCohere || wasTranscribing {
                 await asrService.cancelInference()
+            }
+            if wasTranscribing {
                 await textProcessing.cancelProcessing()
             }
         }

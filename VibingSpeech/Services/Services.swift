@@ -819,7 +819,6 @@ enum TextProcessingServiceError: LocalizedError {
     case modelUnavailable
     case emptyPrompt
     case emptyResult
-    case generationFailed(String)
 
     var errorDescription: String? {
         switch self {
@@ -829,8 +828,6 @@ enum TextProcessingServiceError: LocalizedError {
             "A custom text processing prompt is required."
         case .emptyResult:
             "The text processor returned no text."
-        case .generationFailed(let reason):
-            "Text processing failed: \(reason)"
         }
     }
 }
@@ -838,6 +835,9 @@ enum TextProcessingServiceError: LocalizedError {
 actor ASRService {
     private(set) var loadedVariant: ASRModelVariant?
     private let native = GGUFTranscriber()
+    private let cohere: CohereTranscriber
+    private let cache: GGUFCache
+    private var cohereInference: Task<ASRResult, Error>?
     private var loadRequestID = UUID()
     private var loadTask: (id: UUID, variant: ASRModelVariant, task: Task<Void, Error>)?
     private var unloadTask: Task<Void, Never>?
@@ -851,6 +851,11 @@ actor ASRService {
     private var liveSessionActive = false
     private var liveOnUpdate: (@Sendable (LiveTranscriptSnapshot) -> Void)?
     private var lastLiveSnapshot: LiveTranscriptSnapshot?
+
+    init(cache: GGUFCache = .shared, cohereServer: LocalLlamaServer = LocalLlamaServer()) {
+        self.cache = cache
+        cohere = CohereTranscriber(server: cohereServer)
+    }
 
     func load(variant: ASRModelVariant) async throws {
         if loadedVariant == variant { return }
@@ -867,18 +872,25 @@ actor ASRService {
         let previousUnload = unloadTask
         let previous = loadTask?.task
         previous?.cancel()
-        let task = Task { [native] in
+        cohereInference?.cancel()
+        let task = Task { [native, cohere, cache] in
             _ = await previous?.result
             await previousUnload?.value
             try Task.checkCancellation()
             await self.finishLiveTranscription()
             try Task.checkCancellation()
             await native.unload()
-            let url = try await GGUFCache.shared.download(model: GGUFModel(
-                repository: variant.huggingFaceModelID, filename: variant.filename
-            ))
+            await cohere.server.stop()
             try Task.checkCancellation()
-            try await native.load(modelURL: url)
+            if variant.isCohere {
+                try await cohere.load(variant, cache: cache)
+            } else {
+                let url = try await cache.download(model: GGUFModel(
+                    repository: variant.huggingFaceModelID, filename: variant.filename
+                ))
+                try Task.checkCancellation()
+                try await native.load(modelURL: url)
+            }
             try Task.checkCancellation()
         }
         loadTask = (requestID, variant, task)
@@ -901,10 +913,12 @@ actor ASRService {
         let pending = loadTask?.task
         loadTask = nil
         pending?.cancel()
+        cohereInference?.cancel()
         let previousUnload = unloadTask
-        let task = Task { [native] in
+        let task = Task { [native, cohere] in
             await previousUnload?.value
             _ = await pending?.result
+            await cohere.server.stop()
             await native.unload()
             await self.releaseLiveModels()
         }
@@ -953,7 +967,7 @@ actor ASRService {
         let generation = UUID()
         liveLoadGeneration = generation
         let task = Task { [liveNative] in
-            let url = try await GGUFCache.shared.download(model: GGUFModel(
+            let url = try await self.cache.download(model: GGUFModel(
                 repository: LiveASRModel.huggingFaceModelID, filename: LiveASRModel.filename
             ))
             try Task.checkCancellation()
@@ -1039,12 +1053,17 @@ actor ASRService {
 
     func cancelInference() async {
         inferenceRequestID = UUID()
+        if (loadedVariant ?? loadTask?.variant)?.isCohere == true {
+            await unload()
+            return
+        }
         await native.cancelPendingTranscription()
     }
 
     func transcribe(
         samples: [Float],
         languageMode: LanguageMode,
+        cohereStyle: CohereTranscriptStyle = .default,
         context: String = ""
     ) async throws -> ASRResult {
         guard samples.count >= MicrophoneRecorder.minimumSamplesForASR else { throw ASRServiceError.shortAudio }
@@ -1053,16 +1072,32 @@ actor ASRService {
         inferenceRequestID = requestID
         await finishLiveTranscription()
         guard inferenceRequestID == requestID else { throw CancellationError() }
-        let usesPrompt = variant == .qwen3_1_7b_8bit
-        let result = try await native.transcribe(
-            samples: samples,
-            language: usesPrompt ? languageMode.asrLanguageHint : nil,
-            context: usesPrompt ? context : ""
-        )
+        var result: ASRResult
+        if variant.isCohere {
+            cohereInference?.cancel()
+            let task = Task { [cohere] in
+                try await cohere.transcribe(samples: samples, language: languageMode, style: cohereStyle)
+            }
+            cohereInference = task
+            defer { if cohereInference == task { cohereInference = nil } }
+            result = try await withTaskCancellationHandler {
+                try await task.value
+            } onCancel: {
+                task.cancel()
+            }
+        } else {
+            let usesPrompt = variant == .qwen3_1_7b_8bit
+            let nativeResult = try await native.transcribe(
+                samples: samples,
+                language: usesPrompt ? languageMode.asrLanguageHint : nil,
+                context: usesPrompt ? context : ""
+            )
+            result = ASRResult(text: nativeResult.text, detectedLanguage: nativeResult.language)
+        }
         guard inferenceRequestID == requestID else { throw CancellationError() }
-        let text = result.text.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !text.isEmpty, text != "<|nospeech|>" else { throw ASRServiceError.emptyResult }
-        return ASRResult(text: text, detectedLanguage: result.language)
+        result.text = result.text.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !result.text.isEmpty, result.text != "<|nospeech|>" else { throw ASRServiceError.emptyResult }
+        return result
     }
 }
 
@@ -1093,14 +1128,9 @@ actor TextProcessingBackend {
     func process(_ text: String, systemPrompt: String) async throws -> String {
         let requestID = generation
         let body = try JSONSerialization.data(withJSONObject: Self.requestBody(text: text, systemPrompt: systemPrompt))
-        let data = try await server.request(path: "/v1/chat/completions", body: body)
+        let output = try await server.completion(body: body)
         guard generation == requestID else { throw CancellationError() }
-        let response = try JSONDecoder().decode(ChatResponse.self, from: data)
-        let output = response.choices.first?.message.content?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
         guard !output.isEmpty else { throw TextProcessingServiceError.emptyResult }
-        guard response.choices.first?.finish_reason != "length" else {
-            throw TextProcessingServiceError.generationFailed("The response exceeded the output limit.")
-        }
         return output
     }
 
@@ -1116,15 +1146,6 @@ actor TextProcessingBackend {
             "repeat_penalty": TextProcessingService.generationRepetitionPenalty,
             "presence_penalty": TextProcessingService.generationPresencePenalty
         ]
-    }
-
-    private struct ChatResponse: Decodable {
-        let choices: [Choice]
-        struct Choice: Decodable {
-            let message: Message
-            let finish_reason: String?
-        }
-        struct Message: Decodable { let content: String? }
     }
 }
 

@@ -20,6 +20,7 @@
 		10000000000000000000000B /* PersistenceTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 20000000000000000000000B /* PersistenceTests.swift */; };
 		10000000000000000000000C /* VibingSpeechUITests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 20000000000000000000000C /* VibingSpeechUITests.swift */; };
 		100000000000000000000020 /* GGUFRuntime.swift in Sources */ = {isa = PBXBuildFile; fileRef = 200000000000000000000020 /* GGUFRuntime.swift */; };
+		100000000000000000000024 /* CohereTranscriber.swift in Sources */ = {isa = PBXBuildFile; fileRef = 200000000000000000000024 /* CohereTranscriber.swift */; };
 		100000000000000000000021 /* GGUFRuntimeTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 200000000000000000000021 /* GGUFRuntimeTests.swift */; };
 		100000000000000000000022 /* TranscribeRuntime in Frameworks */ = {isa = PBXBuildFile; productRef = A00000000000000000000020 /* TranscribeRuntime */; };
 		100000000000000000000023 /* TranscribeThirdPartyNotices.txt in Resources */ = {isa = PBXBuildFile; fileRef = 200000000000000000000023 /* TranscribeThirdPartyNotices.txt */; };
@@ -61,6 +62,7 @@
 		200000000000000000000010 /* VibingSpeechUITests.xctest */ = {isa = PBXFileReference; explicitFileType = wrapper.cfbundle; includeInIndex = 0; path = VibingSpeechUITests.xctest; sourceTree = BUILT_PRODUCTS_DIR; };
 		200000000000000000000011 /* VibingSpeech.entitlements */ = {isa = PBXFileReference; lastKnownFileType = text.plist.entitlements; path = VibingSpeech.entitlements; sourceTree = "<group>"; };
 		200000000000000000000020 /* GGUFRuntime.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = GGUFRuntime.swift; sourceTree = "<group>"; };
+		200000000000000000000024 /* CohereTranscriber.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CohereTranscriber.swift; sourceTree = "<group>"; };
 		200000000000000000000021 /* GGUFRuntimeTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = GGUFRuntimeTests.swift; sourceTree = "<group>"; };
 		200000000000000000000023 /* TranscribeThirdPartyNotices.txt */ = {isa = PBXFileReference; lastKnownFileType = text; path = TranscribeThirdPartyNotices.txt; sourceTree = "<group>"; };
 /* End PBXFileReference section */
@@ -155,6 +157,7 @@
 			children = (
 				200000000000000000000005 /* Services.swift */,
 				200000000000000000000020 /* GGUFRuntime.swift */,
+				200000000000000000000024 /* CohereTranscriber.swift */,
 			);
 			path = Services;
 			sourceTree = "<group>";
@@ -355,6 +358,7 @@
 				100000000000000000000004 /* Repositories.swift in Sources */,
 				100000000000000000000005 /* Services.swift in Sources */,
 				100000000000000000000020 /* GGUFRuntime.swift in Sources */,
+				100000000000000000000024 /* CohereTranscriber.swift in Sources */,
 				100000000000000000000006 /* ContentView.swift in Sources */,
 				100000000000000000000007 /* RecordingOverlay.swift in Sources */,
 				100000000000000000000008 /* Formatters.swift in Sources */,

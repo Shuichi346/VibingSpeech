@@ -9,9 +9,9 @@
 
 # VibingSpeech
 
-Local voice dictation for Apple Silicon Macs. Record from a global hotkey, transcribe with Granite Speech or Qwen3-ASR, optionally refine the text with Qwen3 Instruct 2507, and paste it into the app you are using.
+VibingSpeech is a menu bar dictation app for Apple Silicon Macs. Press a global hotkey to record, then stop to paste the transcript at the cursor in your active app.
 
-VibingSpeech lives in the menu bar. Audio and text inference run on your Mac; models download when first needed.
+Speech recognition and optional text editing run on your Mac. On first launch, VibingSpeech downloads the default Granite Speech model. It downloads other models as you select them or use their features.
 
 ## Contents
 
@@ -34,17 +34,18 @@ VibingSpeech lives in the menu bar. Audio and text inference run on your Mac; mo
 - Choose a microphone independently of the macOS default, including when Bluetooth headphones are used for playback.
 - Review an optional live transcript above the compact recording overlay. Final text is pasted once after recording stops.
 - Apply typo correction, bullet-point formatting, or a custom instruction with optional local Text Processing.
-- Supply vocabulary hints to final Qwen3-ASR transcription through Hotwords.
+- Give Qwen3-ASR vocabulary hints for names and technical terms through Hotwords.
+- Choose how Cohere Transcribe 2.0 and Nano handle fillers and repetitions.
 - Search transcription history and copy either edited text or the original ASR result. Choose how long history is retained.
 - Configure appearance, Launch at Login, sound feedback, and idle model unloading.
 
 ## Requirements
 
 - An **Apple Silicon Mac** running **macOS 26.0 or later**. Intel Macs are unsupported.
-- Xcode with Swift 6.2 or later. Development was verified with Xcode 27.2 and Swift 6.4.2.
+- Xcode with Swift 6.2 or later. Development was verified with Xcode 27.3 and Swift 6.4.4.
 - Microphone permission for recording and Accessibility permission for global hotkeys and cross-app paste.
 - Internet access for initial dependency and model downloads, plus disk space for the selected models.
-- `llama` for optional Text Processing. If it is missing, the app runs `curl -LsSf https://llama.app/install.sh | sh`. An existing installation is used without replacement.
+- `llama` for Cohere or optional Text Processing. Cohere requires [llama.cpp 1.2.0](https://github.com/ggml-org/llama.cpp/releases/tag/v1.2.0) or later. Update older Homebrew installations with `brew upgrade llama.cpp`. If it is missing, the app runs `curl -LsSf https://llama.app/install.sh | sh`. An existing installation is used without replacement.
 
 ## Build and run
 
@@ -69,33 +70,68 @@ Use `./script/build_and_run.sh` for a normal launch, or pass `--logs`, `--teleme
 3. In **Home**, choose a microphone and **Final ASR Model**. Wait for model preparation to finish.
 4. Place the cursor in a text field, for example in Notes. Tap **Right Option**, speak, then tap it again to stop and paste the result.
 
-Right Option is the default hotkey; Left Control is also available. A long press records until the key is released. **Escape** cancels recording or processing.
+Choose **Right Option** (default) or **Left Control** under **Home → Recording Hotkey**. You can also hold the key while speaking and release it to stop. Press **Escape** to cancel recording or processing.
 
-Enable **Live Transcription** to review text while speaking with **Nemotron 3.5 ASR Streaming 0.6B**. The Live Model row shows the fixed Q8_0 model. On first use, Home shows model preparation while the roughly 750 MB download and loading finish; recording starts afterward. Live text is never pasted. After stopping, the complete mono 16 kHz recording is transcribed in one native batch call, then optionally processed by the LLM before insertion. Model input limits are reported as errors rather than silently truncating audio.
+### Choose a transcription model
 
-Set **Language** to Auto, English, Japanese, or Chinese. It supplies the language hint for Qwen3-ASR and live review; Granite CTC does not accept a language hint. With **Text Processing (LLM)** enabled, it also controls the output language. Auto follows the detected language when available, otherwise the input text.
+**Home → Final ASR Model** selects the model that runs after recording stops. Scroll down in Home if the menu is out of view.
 
-Enable **Text Processing (LLM)** to select **Fix Typos**, **Bullet Points**, or **Custom**. Processing runs once on the final transcription after recording stops.
+| Model | What you can configure |
+| --- | --- |
+| Granite Speech 5.0 (default) | Transcribes without language or vocabulary hints. |
+| Qwen3-ASR 1.7B | Add names or product terms in **Hotwords**. Only this model receives vocabulary hints. |
+| Cohere Transcribe 2.0 / Nano | Use **Other → Cohere Transcript Style** to control how the model handles fillers and repetitions. |
 
-Use **Hotwords** for final Qwen3-ASR vocabulary hints; Granite CTC does not support prompt hints. In **History**, search saved dictations, copy the LLM edit or original transcription, and set **Save History** to Forever, One Week, One Day, or Never. Use **Other** for appearance, Launch at Login, and Model Auto-Unload. Closing the main window keeps the app in the menu bar; choose **Show Window** there to reopen it.
+Set **Language** to Auto, English, Japanese, or Chinese. The selection applies to Qwen3-ASR, Cohere, and live review.
 
-Built-in prompts are short and contain no examples. **Fix Typos** requests minimal corrections while preserving meaning. **Bullet Points** condenses spoken thoughts in order, keeps enumerated items separate, and retains a list heading only when it is given in the transcript.
+Enable **Live Transcription** to see a draft from Nemotron 3.5 above the recording panel. On first use, recording starts after the roughly 750 MB model finishes downloading and loading. The draft is for review only. When you stop, the final model transcribes the complete recording and VibingSpeech pastes the result once.
+
+### Cohere Transcript Style
+
+The menu is always available in **Other**. Both Cohere models share the setting across launches. It applies only to final Cohere transcription and leaves live review unchanged.
+
+| Option | Behavior |
+| --- | --- |
+| **DEFAULT** (initial selection) | Uses the model default, currently VERBATIM on both models. |
+| **VERBATIM** | Asks Cohere to keep fillers such as “um” and repeated words. |
+| **CLEAN** | Asks Cohere to reduce fillers and repetitions. |
+
+CLEAN works with Text Processing turned off. Results vary by recording. CLEAN can retain some false starts, and VERBATIM can omit repeated sentences.
+
+### Edit and review dictations
+
+Enable **Home → Text Processing (LLM)** to edit the final transcript once before pasting.
+
+- **Fix Typos** makes minimal spelling and punctuation corrections while preserving meaning.
+- **Bullet Points** summarizes ideas in spoken order and keeps enumerated items separate.
+- **Custom** uses the instruction you enter.
+
+For the two built-in presets, **Language** also sets the output language. Auto follows the detected language when available, otherwise the language of the transcript. If editing fails, VibingSpeech pastes the original transcript and displays an error.
+
+In **History**, you can search and copy the edited text and the original transcript separately. Closing the main window keeps VibingSpeech in the menu bar. Choose **Show Window** to reopen it.
 
 ## Models
 
-Final ASR and live review use separate models. Granite Speech is the default final ASR model; choose Qwen3-ASR when you need Hotwords.
+Download sizes are per model. For example, dictating with Granite Speech alone requires about 520 MB of model files.
 
 | Purpose | Model | Format | Runtime | Approximate download |
 | --- | --- | --- | --- | --- |
 | Final ASR, default | [Granite Speech 5.0 470M TurboCTC](https://huggingface.co/vladers/granite-speech-5.0-470m-turboctc-GGUF) | GGUF Q8_0 | transcribe.cpp | 520 MB |
 | Final ASR | [Qwen3-ASR 1.7B](https://huggingface.co/handy-computer/Qwen3-ASR-1.7B-gguf) | GGUF Q8_0 | transcribe.cpp | 2.2 GB |
+| Final ASR | [Cohere Transcribe 2.0](https://huggingface.co/ggml-org/cohere-transcribe-2.0-GGUF) | GGUF Q8_0 | llama.cpp | 2.27 GB |
+| Final ASR | [Cohere Transcribe 2.0 Nano](https://huggingface.co/ggml-org/cohere-transcribe-2.0-nano-GGUF) | GGUF Q8_0 | llama.cpp | 473 MB |
 | Live review | [Nemotron 3.5 ASR Streaming 0.6B](https://huggingface.co/handy-computer/nemotron-3.5-asr-streaming-0.6b-gguf) | GGUF Q8_0 | transcribe.cpp | 750 MB |
 | Optional Text Processing | [Qwen3 4B Instruct 2507](https://huggingface.co/unsloth/Qwen3-4B-Instruct-2507-GGUF) | GGUF Q4_K_M | llama.cpp, non-thinking | 2.5 GB |
 
-The GGUF filenames are:
+Cohere download sizes include the decoder and audio encoder (`mmproj`), both Q8_0 from the same revision. For these Cohere models, llama.cpp 1.2.0 accepts up to 35 seconds of audio per request. For longer recordings, VibingSpeech splits near a quiet point between 30 and 35 seconds and joins all results in order. Words spanning a boundary may be misrecognized. Granite and Qwen3-ASR still receive the entire recording in a single call.
+
+<details>
+<summary>GGUF filenames and runtime details</summary>
 
 - `granite-speech-5.0-470m-turboctc-Q8_0.gguf`
 - `Qwen3-ASR-1.7B-Q8_0.gguf`
+- `cohere-transcribe-2.0-Q8_0.gguf` + `mmproj-cohere-transcribe-2.0-Q8_0.gguf`
+- `cohere-transcribe-2.0-nano-Q8_0.gguf` + `mmproj-cohere-transcribe-2.0-nano-Q8_0.gguf`
 - `nemotron-3.5-asr-streaming-0.6b-Q8_0.gguf`
 - `Qwen3-4B-Instruct-2507-Q4_K_M.gguf`
 
@@ -103,30 +139,34 @@ Text Processing uses the non-thinking-only Instruct 2507 model with `temperature
 
 Qwen3-ASR must use the **handy-computer** conversion. The ggml-org conversion has a different layout intended for llama.cpp and is not interchangeable with this transcribe.cpp model.
 
-Live review uses the transcribe.cpp conversion of Nemotron 3.5, with Japanese and multilingual streaming, explicit language selection or Auto, and 240 ms lookahead. It loads when live transcription is used, alongside the selected final ASR model. The stream remains review-only; the final ASR model processes the complete recording separately after stop.
+Granite, Qwen3-ASR, and live Nemotron use the checksum-verified transcribe.cpp `v0.6.0` XCFramework. Nemotron uses the linked handy-computer conversion with 240 ms of lookahead. The official NVIDIA GGUF has a different architecture and cannot be substituted.
 
-Both live and final ASR use transcribe.cpp `v0.4.2` through a checksum-pinned XCFramework. Use the linked Nemotron conversion: NVIDIA’s official GGUF has a different architecture and is not interchangeable with it.
+</details>
 
 ## Privacy and model lifecycle
 
-Audio and inference stay local. Settings, Hotwords, and history are stored on your Mac. Model downloads and the optional llama installer require network access.
+Audio transcription and text editing run on your Mac. Model downloads and the optional llama installer require network access.
+
+- **Clipboard** — VibingSpeech temporarily puts the result on the system clipboard to paste it. It restores the previous contents if the clipboard still holds the inserted text.
+- **History** — Choose Forever (default), One Week, One Day, or Never in **History → Save History**. Shortening retention removes expired entries. **Choosing Never also deletes existing history.**
+- **Storage** — History and Hotwords are stored in `~/Library/Application Support/VibingSpeech/`.
 
 GGUF files use the shared `~/.cache/huggingface/hub` snapshots/blobs cache with SHA-256 verification. These public models need no token entry in the app. Existing credentials from `HF_TOKEN` or the Hugging Face token file are honored; `HF_TOKEN_PATH` and `HF_HOME` can locate that token file.
 
-Text Processing starts its own llama server on `127.0.0.1` with a private API key. It tries ports **49271, 49283, 49307, 49319, 49331, and 49349**, avoiding llama defaults and leaving other applications' servers untouched.
+Cohere and Text Processing each start a separate llama server on `127.0.0.1` with distinct private API keys and ports. They try ports **49271, 49283, 49307, 49319, 49331, and 49349**, avoiding llama defaults and leaving other applications' servers untouched.
 
-**Model Auto-Unload** defaults to five idle minutes. During standby, ASR stays loaded; when Text Processing is enabled, its LLM also stays loaded. At the configured timeout, ASR models unload and the owned llama server stops. Models load again when needed for the next recording. Setting the delay to Off disables this idle timeout. The server also stops when Text Processing is disabled, processing is canceled, or the app exits. Downloaded cache files remain available for later use.
+**Other → Model Auto-Unload** accepts 1–60 minutes or Off. The default is five minutes. During standby, ASR stays loaded along with the LLM if Text Processing is enabled. At the configured timeout, ASR models unload and all app-owned llama servers stop. Models load again when needed for the next recording. Setting the delay to Off disables this idle timeout. Switching models or canceling dictation stops the Cohere server. Disabling or canceling Text Processing stops its server. Quitting the app stops both. Downloaded cache files remain available for later use.
 
 ## Screenshots
 
-**Home** — recording controls, microphone selection, live review, and optional Text Processing. Scroll within the pane to reach the remaining settings.
+**Home** — set the hotkey, microphone, live review, text editing, language, and final model. This example shows Qwen3-ASR selected.
 
 <img src="githubreadme/ui-home-2026-11-25.png" alt="Home with Right Option hotkey, System Default microphone, Live Transcription, Text Processing, and Qwen3-ASR selection" width="480">
 
 <details>
 <summary>Hotwords, History, and Other settings</summary>
 
-**Hotwords** — add vocabulary hints for final Qwen3-ASR transcription.
+**Hotwords** — add vocabulary hints for Qwen3-ASR. Granite and Cohere do not receive these hints.
 
 <img src="githubreadme/ui-hotwords-2026-11-25.png" alt="Hotwords entry field and explanation that Granite CTC does not support hints" width="480">
 
@@ -134,15 +174,15 @@ Text Processing starts its own llama server on `127.0.0.1` with a private API ke
 
 <img src="githubreadme/ui-history-2026-11-25.png" alt="History with Forever retention, search, LLM edits, and expanded original ASR text" width="480">
 
-**Other** — appearance, idle model unloading, and Launch at Login.
+**Other** — set the appearance, Cohere transcript style, model idle timeout, and Launch at Login.
 
-<img src="githubreadme/ui-other-2026-11-25.png" alt="Other settings with System appearance, five-minute Model Auto-Unload, and Launch at Login enabled" width="480">
+<img src="githubreadme/ui-other-2026-12-17.png" alt="Other settings with Cohere Transcript Style set to DEFAULT, Model Auto-Unload set to five minutes, and Launch at Login enabled" width="480">
 
 </details>
 
 ## Testing
 
-Run unit tests without loading models or requesting microphone permission:
+Run the app unit tests with the normal ad-hoc signature. The default suite requires no models or microphone.
 
 ```sh
 xcodebuild -project VibingSpeech.xcodeproj \
@@ -151,12 +191,12 @@ xcodebuild -project VibingSpeech.xcodeproj \
   -configuration Debug \
   -destination 'platform=macOS,arch=arm64' \
   -derivedDataPath /tmp/VibingSpeech-Tests \
-  CODE_SIGNING_ALLOWED=NO \
+  -parallel-testing-enabled NO \
   -only-testing:VibingSpeechTests \
   test
 ```
 
-The native streaming package also has isolated tests:
+Run the native streaming package tests separately.
 
 ```sh
 swift test --package-path Packages/TranscribeRuntime --disable-keychain
@@ -166,7 +206,11 @@ The package tests cover model-free lifecycle checks and real-model streaming int
 
 The temporary build location avoids the macOS Documents access prompt encountered when XCTest loads the embedded native framework from a repository under Documents. The shared test action passes `--ui-testing` to keep startup independent of model downloads and microphone hardware.
 
-Tests cover settings persistence, prompt construction, ordered live audio delivery, history retention and recovery, verified GGUF caching, server port fallback, authentication, cancellation, and shutdown. The opt-in microphone test is skipped unless a test device is configured. UI automation requires a trusted macOS development-signing identity; an ad-hoc archive signature does not supply that identity.
+App tests cover settings persistence, Cohere style and language selection, splitting long recordings, prompt construction, ordered live audio delivery, history retention and recovery, verified GGUF caching, and local server authentication and shutdown.
+
+- Local server fixtures require `/usr/bin/python3`.
+- The microphone test runs only when `VIBINGSPEECH_TEST_MICROPHONE_UID` identifies an input device.
+- UI automation requires a trusted macOS development-signing identity. The command above runs only the unit-test target.
 
 ## Release archive and signing
 
@@ -186,10 +230,12 @@ Change the app version through `MARKETING_VERSION` and `CURRENT_PROJECT_VERSION`
 | --- | --- |
 | Hotkey or paste does not work | Enable Accessibility access, then use **Retry Hotkey Setup** in Home. |
 | Selected microphone is unavailable | Reconnect it or select another input, then start a new recording. Device selection is applied at recording start. |
+| Cohere cannot load | Check that `llama --version` reports 1.2.0 or later. The first download includes both the decoder and audio encoder. |
 | Text Processing cannot start | Check the status message and that `llama` is installed and supports Qwen3 Instruct 2507. An outdated installation reports a startup error rather than being replaced automatically. |
 | All inference ports are occupied | Free one of the listed ports or close another VibingSpeech instance, then retry. |
 | Models unload while the app is idle | Adjust **Other → Model Auto-Unload**, or set it to Off. |
-| A very brief recording produces no text | Audio shorter than the ASR minimum is discarded. |
+| A very brief recording produces no text | Recordings shorter than 800 samples at 16 kHz (50 ms) are discarded. |
+| CTranscribe module error after a runtime upgrade | Clean the Xcode build or rebuild with a fresh Derived Data directory. |
 | XCTest waits before app startup | Use the temporary derived-data location in the Testing command. |
 
 ## Project structure

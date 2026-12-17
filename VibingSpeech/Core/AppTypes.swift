@@ -3,6 +3,8 @@ import Foundation
 enum ASRModelVariant: String, CaseIterable, Codable, Identifiable, Sendable {
     case graniteSpeech5 = "granite_speech_5_470m_q8"
     case qwen3_1_7b_8bit
+    case cohereTranscribe2 = "cohere_transcribe_2_0_q8"
+    case cohereTranscribe2Nano = "cohere_transcribe_2_0_nano_q8"
 
     var id: String { rawValue }
 
@@ -10,6 +12,8 @@ enum ASRModelVariant: String, CaseIterable, Codable, Identifiable, Sendable {
         switch self {
         case .graniteSpeech5: "Granite Speech 5.0 470M (Q8_0)"
         case .qwen3_1_7b_8bit: "Qwen3-ASR 1.7B (Q8_0)"
+        case .cohereTranscribe2: "Cohere Transcribe 2.0 (Q8_0)"
+        case .cohereTranscribe2Nano: "Cohere Transcribe 2.0 Nano (Q8_0)"
         }
     }
 
@@ -17,6 +21,8 @@ enum ASRModelVariant: String, CaseIterable, Codable, Identifiable, Sendable {
         switch self {
         case .graniteSpeech5: "vladers/granite-speech-5.0-470m-turboctc-GGUF"
         case .qwen3_1_7b_8bit: "handy-computer/Qwen3-ASR-1.7B-gguf"
+        case .cohereTranscribe2: "ggml-org/cohere-transcribe-2.0-GGUF"
+        case .cohereTranscribe2Nano: "ggml-org/cohere-transcribe-2.0-nano-GGUF"
         }
     }
 
@@ -24,13 +30,26 @@ enum ASRModelVariant: String, CaseIterable, Codable, Identifiable, Sendable {
         switch self {
         case .graniteSpeech5: "granite-speech-5.0-470m-turboctc-Q8_0.gguf"
         case .qwen3_1_7b_8bit: "Qwen3-ASR-1.7B-Q8_0.gguf"
+        case .cohereTranscribe2: "cohere-transcribe-2.0-Q8_0.gguf"
+        case .cohereTranscribe2Nano: "cohere-transcribe-2.0-nano-Q8_0.gguf"
         }
     }
+
+    var isCohere: Bool {
+        switch self {
+        case .cohereTranscribe2, .cohereTranscribe2Nano: true
+        case .graniteSpeech5, .qwen3_1_7b_8bit: false
+        }
+    }
+
+    var projectorFilename: String? { isCohere ? "mmproj-" + filename : nil }
 
     var estimatedDownloadSize: String {
         switch self {
         case .graniteSpeech5: "~520 MB"
         case .qwen3_1_7b_8bit: "~2.2 GB"
+        case .cohereTranscribe2: "~2.27 GB"
+        case .cohereTranscribe2Nano: "~473 MB"
         }
     }
 
@@ -38,10 +57,28 @@ enum ASRModelVariant: String, CaseIterable, Codable, Identifiable, Sendable {
         switch self {
         case .graniteSpeech5: "~1.0 GB"
         case .qwen3_1_7b_8bit: "~3.5 GB"
+        case .cohereTranscribe2: "~4 GB"
+        case .cohereTranscribe2Nano: "~1.5 GB"
         }
     }
 
     static let defaultVariant: ASRModelVariant = .graniteSpeech5
+}
+
+enum CohereTranscriptStyle: String, CaseIterable, Sendable {
+    case `default`
+    case verbatim
+    case clean
+
+    var displayName: String { rawValue.uppercased() }
+
+    // The current Cohere GGUFs default to verbatim and have no "default" token.
+    var modelToken: String {
+        switch self {
+        case .default, .verbatim: "<|verbatim|>"
+        case .clean: "<|clean|>"
+        }
+    }
 }
 
 enum LiveASRModel {

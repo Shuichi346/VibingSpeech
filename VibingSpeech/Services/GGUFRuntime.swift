@@ -15,6 +15,9 @@ enum GGUFRuntimeError: LocalizedError {
     case serverFailed(String)
     case noAvailablePort
     case serverUnavailable
+    case cohereUnsupported
+    case invalidResponse
+    case outputLimit
     case requestFailed(Int)
 
     var errorDescription: String? {
@@ -28,6 +31,10 @@ enum GGUFRuntimeError: LocalizedError {
         case .serverFailed(let reason): "The local inference server could not start. \(reason)"
         case .noAvailablePort: "All VibingSpeech inference ports are in use. Close another instance and retry."
         case .serverUnavailable: "The local inference server is not running."
+        case .cohereUnsupported:
+            "Cohere Transcribe requires llama.cpp 1.2.0 or later. Update llama.cpp, then try again."
+        case .invalidResponse: "The local inference server returned an invalid response."
+        case .outputLimit: "The response exceeded the output limit."
         case .requestFailed(let status): "Local inference failed (HTTP \(status))."
         }
     }
@@ -51,15 +58,31 @@ actor GGUFCache {
     }
 
     func download(model: GGUFModel) async throws -> URL {
-        guard Self.isSafeRepository(model.repository), Self.isSafeFilename(model.filename) else {
+        try await download(model: model, projectorFilename: nil).model
+    }
+
+    /// Resolve both halves of a split model from a single immutable revision.
+    func download(model: GGUFModel, projectorFilename: String?) async throws -> (model: URL, projector: URL?) {
+        guard Self.isSafeRepository(model.repository), Self.isSafeFilename(model.filename),
+            projectorFilename.map(Self.isSafeFilename) ?? true
+        else {
             throw GGUFRuntimeError.invalidModel
         }
         let repositoryRoot = root.appendingPathComponent(
             "models--" + model.repository.replacingOccurrences(of: "/", with: "--"), isDirectory: true
         )
         // Prefer an already cached, hash-verified snapshot, including when offline.
-        if let cached = try await cachedFile(model: model, repositoryRoot: repositoryRoot) {
-            return cached
+        let reference = repositoryRoot.appendingPathComponent("refs/main")
+        if let revision = try? String(contentsOf: reference, encoding: .utf8)
+            .trimmingCharacters(in: .whitespacesAndNewlines), Self.isHex(revision, count: 40)
+        {
+            func cached(_ filename: String) async throws -> URL? {
+                try await cachedFile(filename: filename, revision: revision, repositoryRoot: repositoryRoot)
+            }
+            if let main = try await cached(model.filename) {
+                guard let projectorFilename else { return (main, nil) }
+                if let projector = try await cached(projectorFilename) { return (main, projector) }
+            }
         }
         var metadataRequest = URLRequest(
             url: URL(
@@ -69,8 +92,23 @@ actor GGUFCache {
         let (metadataData, response) = try await session.data(for: metadataRequest)
         try Self.checkHTTP(response)
         let metadata = try JSONDecoder().decode(RepositoryMetadata.self, from: metadataData)
-        guard Self.isHex(metadata.sha, count: 40),
-            let file = metadata.siblings.first(where: { $0.rfilename == model.filename }),
+        guard Self.isHex(metadata.sha, count: 40) else { throw GGUFRuntimeError.invalidModel }
+        let main = try await downloadFile(model, metadata: metadata, repositoryRoot: repositoryRoot)
+        var projector: URL?
+        if let projectorFilename {
+            projector = try await downloadFile(
+                GGUFModel(repository: model.repository, filename: projectorFilename),
+                metadata: metadata, repositoryRoot: repositoryRoot)
+        }
+        try Task.checkCancellation()
+        try FileManager.default.createDirectory(
+            at: reference.deletingLastPathComponent(), withIntermediateDirectories: true)
+        try Data(metadata.sha.utf8).write(to: reference, options: .atomic)
+        return (main, projector)
+    }
+
+    private func downloadFile(_ model: GGUFModel, metadata: RepositoryMetadata, repositoryRoot: URL) async throws -> URL {
+        guard let file = metadata.siblings.first(where: { $0.rfilename == model.filename }),
             let lfs = file.lfs, Self.isHex(lfs.sha256, count: 64), lfs.size > 0
         else {
             throw GGUFRuntimeError.invalidModel
@@ -125,19 +163,11 @@ actor GGUFCache {
         guard snapshot.resolvingSymlinksInPath().standardizedFileURL == blob.standardizedFileURL else {
             throw GGUFRuntimeError.invalidDownload
         }
-        let refs = repositoryRoot.appendingPathComponent("refs", isDirectory: true)
-        try FileManager.default.createDirectory(at: refs, withIntermediateDirectories: true)
-        try Data(metadata.sha.utf8).write(to: refs.appendingPathComponent("main"), options: .atomic)
         return snapshot
     }
 
-    private func cachedFile(model: GGUFModel, repositoryRoot: URL) async throws -> URL? {
-        let reference = repositoryRoot.appendingPathComponent("refs/main")
-        guard
-            let revision = try? String(contentsOf: reference, encoding: .utf8)
-                .trimmingCharacters(in: .whitespacesAndNewlines), Self.isHex(revision, count: 40)
-        else { return nil }
-        let snapshot = repositoryRoot.appendingPathComponent("snapshots/\(revision)/\(model.filename)")
+    private func cachedFile(filename: String, revision: String, repositoryRoot: URL) async throws -> URL? {
+        let snapshot = repositoryRoot.appendingPathComponent("snapshots/\(revision)/\(filename)")
         guard FileManager.default.fileExists(atPath: snapshot.path) else { return nil }
         let resolved = snapshot.resolvingSymlinksInPath()
         let hash = resolved.lastPathComponent
@@ -259,6 +289,35 @@ actor LocalLlamaServer {
         session = URLSession(configuration: configuration)
     }
 
+    /// Reject older stable releases before downloading a multi-gigabyte model.
+    func checkCohereSupport() async throws {
+        let process = Process()
+        if let executableOverride {
+            process.executableURL = executableOverride
+        } else {
+            process.executableURL = try await LlamaInstallation.executable()
+        }
+        try Task.checkCancellation()
+        let output = Pipe()
+        process.arguments = ["--version"]
+        process.standardOutput = output
+        process.standardError = output
+        try process.run()
+        defer { if process.isRunning { process.terminate() } }
+        let deadline = ContinuousClock.now + .seconds(10)
+        while process.isRunning {
+            guard ContinuousClock.now < deadline else { throw GGUFRuntimeError.cohereUnsupported }
+            try await Task.sleep(for: .milliseconds(50))
+        }
+        guard process.terminationStatus == 0 else { throw GGUFRuntimeError.cohereUnsupported }
+        let version = String(decoding: output.fileHandleForReading.readDataToEndOfFile(), as: UTF8.self)
+        if let match = version.firstMatch(of: /version: (\d+)\.(\d+)\.(\d+)\b/),
+            let major = Int(match.1), let minor = Int(match.2), (major, minor) < (1, 2)
+        {
+            throw GGUFRuntimeError.cohereUnsupported
+        }
+    }
+
     func start(modelURL: URL, additionalArguments: [String] = []) async throws {
         let requestID = UUID()
         generation = requestID
@@ -313,6 +372,25 @@ actor LocalLlamaServer {
         }
         if let lastFailure { throw GGUFRuntimeError.serverFailed(lastFailure) }
         throw GGUFRuntimeError.noAvailablePort
+    }
+
+    private struct ChatResponse: Decodable {
+        let choices: [Choice]
+        struct Choice: Decodable {
+            let message: Message
+            let finish_reason: String?
+        }
+        struct Message: Decodable { let content: String? }
+    }
+
+    func completion(body: Data) async throws -> String {
+        let data = try await request(path: "/v1/chat/completions", body: body)
+        let response = try JSONDecoder().decode(ChatResponse.self, from: data)
+        guard let choice = response.choices.first, let content = choice.message.content else {
+            throw GGUFRuntimeError.invalidResponse
+        }
+        guard choice.finish_reason != "length" else { throw GGUFRuntimeError.outputLimit }
+        return content.trimmingCharacters(in: .whitespacesAndNewlines)
     }
 
     func request(path: String, body: Data) async throws -> Data {

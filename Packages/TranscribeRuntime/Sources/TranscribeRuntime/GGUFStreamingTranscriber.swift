@@ -189,8 +189,7 @@ private final class NativeStreamingStorage: @unchecked Sendable {
         family.att_context_right = 3
         let status = try withAbort(session: session, cancellation: cancellation) {
             language.withCString { languagePointer in
-                // v0.4.2 selects Nemotron's auto prompt through a null language hint.
-                // The literal "auto" is rejected by the generic supported-language gate.
+                // A null language hint selects Nemotron's multilingual auto prompt.
                 runParameters.language = language == "auto" ? nil : languagePointer
                 return withUnsafePointer(to: &family) { familyPointer in
                     // The C ABI reads the complete family extension through its base header.

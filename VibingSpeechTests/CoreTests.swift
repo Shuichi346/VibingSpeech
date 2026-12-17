@@ -5,7 +5,10 @@ import XCTest
 
 final class CoreTests: XCTestCase {
     func testASRModelVariantMetadata() {
-        XCTAssertEqual(ASRModelVariant.allCases.count, 2)
+        XCTAssertEqual(ASRModelVariant.allCases, [.graniteSpeech5, .qwen3_1_7b_8bit, .cohereTranscribe2, .cohereTranscribe2Nano])
+        XCTAssertEqual(ASRModelVariant.defaultVariant, .graniteSpeech5)
+        XCTAssertNil(ASRModelVariant.graniteSpeech5.projectorFilename)
+        XCTAssertNil(ASRModelVariant.qwen3_1_7b_8bit.projectorFilename)
         XCTAssertEqual(ASRModelVariant.graniteSpeech5.huggingFaceModelID,
                        "vladers/granite-speech-5.0-470m-turboctc-GGUF")
         XCTAssertEqual(ASRModelVariant.graniteSpeech5.filename,
@@ -13,6 +16,16 @@ final class CoreTests: XCTestCase {
         XCTAssertEqual(ASRModelVariant.qwen3_1_7b_8bit.huggingFaceModelID,
                        "handy-computer/Qwen3-ASR-1.7B-gguf")
         XCTAssertEqual(ASRModelVariant.qwen3_1_7b_8bit.filename, "Qwen3-ASR-1.7B-Q8_0.gguf")
+        let full = ASRModelVariant.cohereTranscribe2
+        XCTAssertEqual(full.huggingFaceModelID, "ggml-org/cohere-transcribe-2.0-GGUF")
+        XCTAssertEqual(full.filename, "cohere-transcribe-2.0-Q8_0.gguf")
+        XCTAssertEqual(full.projectorFilename, "mmproj-cohere-transcribe-2.0-Q8_0.gguf")
+        XCTAssertEqual(full.estimatedDownloadSize, "~2.27 GB")
+        let nano = ASRModelVariant.cohereTranscribe2Nano
+        XCTAssertEqual(nano.huggingFaceModelID, "ggml-org/cohere-transcribe-2.0-nano-GGUF")
+        XCTAssertEqual(nano.filename, "cohere-transcribe-2.0-nano-Q8_0.gguf")
+        XCTAssertEqual(nano.projectorFilename, "mmproj-cohere-transcribe-2.0-nano-Q8_0.gguf")
+        XCTAssertEqual(nano.estimatedDownloadSize, "~473 MB")
         XCTAssertEqual(LiveASRModel.huggingFaceModelID,
                        "handy-computer/nemotron-3.5-asr-streaming-0.6b-gguf")
         XCTAssertEqual(LiveASRModel.filename, "nemotron-3.5-asr-streaming-0.6b-Q8_0.gguf")
@@ -30,6 +43,31 @@ final class CoreTests: XCTestCase {
         XCTAssertTrue(settings.liveTranscriptionEnabled)
         settings.save()
         XCTAssertEqual(defaults.string(forKey: "asrModelVariant"), "qwen3_1_7b_8bit")
+        for variant in [ASRModelVariant.cohereTranscribe2, .cohereTranscribe2Nano] {
+            settings.asrModelVariant = variant
+            let restored = SettingsStore(defaults: defaults)
+            XCTAssertEqual(restored.asrModelVariant, variant)
+            XCTAssertTrue(restored.liveTranscriptionEnabled)
+        }
+    }
+
+    @MainActor
+    func testCohereStylePersistsAcrossModelChangesAndFallsBackToDefault() {
+        let name = "VibingSpeech-style-\(UUID().uuidString)"
+        let defaults = UserDefaults(suiteName: name)!
+        defer { defaults.removePersistentDomain(forName: name) }
+        let settings = SettingsStore(defaults: defaults)
+        XCTAssertEqual(CohereTranscriptStyle.allCases.map(\.displayName), ["DEFAULT", "VERBATIM", "CLEAN"])
+        XCTAssertEqual(settings.cohereTranscriptStyle, .default)
+        for style in [CohereTranscriptStyle.verbatim, .clean, .default] {
+            settings.asrModelVariant = .cohereTranscribe2
+            settings.cohereTranscriptStyle = style
+            settings.asrModelVariant = .graniteSpeech5
+            settings.asrModelVariant = .cohereTranscribe2Nano
+            XCTAssertEqual(SettingsStore(defaults: defaults).cohereTranscriptStyle, style)
+        }
+        defaults.set("unknown", forKey: "cohereTranscriptStyle")
+        XCTAssertEqual(SettingsStore(defaults: defaults).cohereTranscriptStyle, .default)
     }
 
     func testPromptGenerationUsesSelectedLanguage() {
